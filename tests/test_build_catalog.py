@@ -69,7 +69,10 @@ def test_catalog_signs_and_lists(tmp_path):
     (e,) = cat['apps']
     assert e['file'] == 'files/hello-0.1.lap' and e['signed'] and e['channel'] == 'community'
     assert e['publisher'] == {'login': 'someone', 'github_id': 1}
-    assert e['min_firmware'] == '2.20.0' and e['license'] == 'MIT'
+    sys.path.insert(0, str(REPO / 'tools'))
+    from catalog import api_firmware
+    api = tuple(int(x) for x in e['api'].split('.'))
+    assert e['min_firmware'] == api_firmware(api) and e['license'] == 'MIT'
     assert e['source'].endswith('/apps/hello')
     assert [f['path'] for f in cat['files']] == ['files/hello-0.1.lap']
     data = (out / 'files' / 'hello-0.1.lap').read_bytes()
@@ -91,3 +94,16 @@ def test_min_firmware_is_the_apps_own_when_later_than_the_floor():
     # never below the release that carries the community key
     assert min_firmware({'min_firmware': '2.9.9'}, '2.20.0') == '2.20.0'
     assert min_firmware({'min_firmware': '2.20.0'}, '2.20.0') == '2.20.0'
+
+
+def test_min_firmware_follows_the_api_the_file_was_built_for():
+    sys.path.insert(0, str(REPO / 'tools'))
+    from catalog import api_firmware, min_firmware
+    assert api_firmware((2, 10)) == '3.3.0' and api_firmware((2, 9)) == '3.2.1'
+    assert api_firmware((2, 8)) == '3.0.0' and api_firmware((2, 7)) == '2.22.0'
+    assert api_firmware((2, 3)) == '2.20.0'
+    assert min_firmware({}, '2.20.0', (2, 8)) == '3.0.0'
+    assert min_firmware({'min_firmware': '3.2.1'}, '2.20.0', (2, 8)) == '3.2.1'
+    assert min_firmware({}, '2.20.0', (2, 2)) == '2.20.0'
+    with pytest.raises(SystemExit):
+        api_firmware((2, 11))

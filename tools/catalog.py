@@ -87,11 +87,53 @@ def _version(v):
     return tuple(int(x) for x in v.split('.'))
 
 
-def min_firmware(meta, floor):
-    """The app's own minimum (app.json "min_firmware": an API it needs) or the store's floor,
-    whichever is later: no app claims to run on a release older than the community key."""
-    own = meta.get('min_firmware')
-    return own if own and _version(own) > _version(floor) else floor
+# The first LakeShark release whose firmware loads each App API (the highest API in that
+# release's app-sdk/include/lakeshark_app.h). A board refuses an app built for a newer API.
+API_FIRMWARE = [((2, 10), '3.3.0'), ((2, 9), '3.2.1'), ((2, 8), '3.0.0'), ((2, 7), '2.22.0'),
+                ((2, 0), '2.20.0'), ((1, 0), '2.18.0')]
+
+
+def api_firmware(api):
+    """The first release that loads an app built for `api` (major, minor)."""
+    if api > API_FIRMWARE[0][0]:
+        sys.exit('catalog: App API %d.%d is newer than API_FIRMWARE knows; add its first release' % api)
+    for need, fw in API_FIRMWARE:
+        if api >= need:
+            return fw
+    return None
+
+
+def min_firmware(meta, floor, api=None):
+    """The latest of: the store's floor (no app claims a release older than the community
+    key), the app's own minimum (app.json "min_firmware"), and the first release that loads
+    the API the published file was built for."""
+    best = floor
+    for v in (meta.get('min_firmware'), api_firmware(api) if api else None):
+        if v and _version(v) > _version(best):
+            best = v
+    return best
+
+
+def published_api(src, prev, lap):
+    """The App API of a version already published: read from its .lap on the store, since a
+    rebuild with today's SDK may carry a newer API than the file users download."""
+    if prev.get('api'):
+        return tuple(int(x) for x in prev['api'].split('.'))
+    try:
+        if src.startswith('https://'):
+            import urllib.request
+            url = src.rsplit('/', 1)[0] + '/' + prev['file']
+            req = urllib.request.Request(url, headers={'User-Agent': 'lakeshark-apps-publish'})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                data = r.read()
+        else:
+            data = (Path(src).parent / prev['file']).read_bytes()
+    except Exception as e:  # noqa: BLE001
+        sys.exit('catalog: cannot read the published %s (%s)' % (prev.get('file'), type(e).__name__))
+    if hashlib.sha256(data).hexdigest() != prev['sha256']:
+        sys.exit('catalog: the published %s does not match its catalog sha256' % prev['file'])
+    m = lap.Elf(data).manifest
+    return (m['api_major'], m['api_minor'])
 
 
 def main(argv=None):
@@ -154,15 +196,18 @@ def main(argv=None):
             prev = live.get((m['id'], m['version']))
             if prev:
                 size, sha = prev['size'], prev['sha256']
+                api = published_api(a.live, prev, lap)
             else:
                 (out / 'files' / name).write_bytes(data)
                 size, sha = len(data), hashlib.sha256(data).hexdigest()
+                api = (m['api_major'], m['api_minor'])
             entry = {
                 'id': m['id'], 'name': m['name'], 'sub': m['sub'], 'version': m['version'],
                 'author': m['author'], 'category': meta['category'], 'color': m['color'],
                 'icon_art': m['icon_art'], 'description': meta['description'],
                 'size': size, 'sha256': sha, 'signed': True,
-                'file': 'files/' + name, 'min_firmware': min_firmware(meta, a.min_firmware),
+                'file': 'files/' + name, 'min_firmware': min_firmware(meta, a.min_firmware, api),
+                'api': '%d.%d' % api,
             }
             if meta.get('status') == 'wip':
                 entry['status'] = 'wip'
