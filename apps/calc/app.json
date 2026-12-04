@@ -1,0 +1,23 @@
+{
+  "schema": 2,
+  "id": "calc",
+  "category": "utilities",
+  "description": "A simple calculator.q",
+  "license": "MIT",
+  "source_url": "",
+  "ai": {
+    "use": "generated",
+    "tools": [
+      "Claude"
+    ],
+    "extent": "The AI ​​wrote the code based on my instructions and made changes according to my quality control."
+  },
+  "third_party": [],
+  "references": [],
+  "declarations": {
+    "own_work_or_licensed": true,
+    "no_ai_cleanroom": true,
+    "licenses_respected": true,
+    "ethical_sources": true
+  }
+}
