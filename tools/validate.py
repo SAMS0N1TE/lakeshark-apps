@@ -446,9 +446,25 @@ def _strip_comments(src):
     return re.sub(r'//[^\n]*', '', out)
 
 
+def string_defines(sources):
+    """Every `#define NAME "text"` in the app's C files and headers. A name defined
+    twice with different text maps to None: which one the compiler sees depends on
+    the preprocessor, so it is not resolved."""
+    defs = {}
+    for text in sources.values():
+        for m in re.finditer(r'^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)[ \t]+"([^"\\\n]*)"[ \t]*$',
+                             _strip_comments(text), re.M):
+            name, value = m.group(1), m.group(2)
+            defs[name] = value if defs.get(name, value) == value else None
+    return defs
+
+
 def manifest_fields(sources):
-    """The LAP_APP(...) manifest fields found in the C files: {'id': ..., 'version': ...} or a reason."""
+    """The LAP_APP(...) manifest fields found in the C files: {'id': ..., 'version': ...} or a reason.
+    .version and .name may also name a string #define (.version = APP_VERSION); .id is
+    always a literal, since the store keys ownership on it."""
     found = []
+    defs = None
     for name, text in sources.items():
         if not name.lower().endswith('.c'):
             continue
@@ -459,6 +475,12 @@ def manifest_fields(sources):
             for key in ('id', 'version', 'name'):
                 f = re.search(r'\.%s\s*=\s*"([^"\\]*)"' % key, body)
                 fields[key] = f.group(1) if f else None
+                if fields[key] is None and key != 'id':
+                    f = re.search(r'\.%s\s*=\s*([A-Za-z_]\w*)\s*[,)]' % key, body)
+                    if f:
+                        if defs is None:
+                            defs = string_defines(sources)
+                        fields[key] = defs.get(f.group(1))
             found.append((name, fields))
     return found
 
@@ -515,7 +537,7 @@ def check_source(app_dir, files, meta, p, tag):
         p.add('source', tag, 'the folder is apps/%s but the app id is "%s"; they must match'
               % (app_dir.name, fields['id']))
     if not fields['version']:
-        p.add('source', tag, '%s: LAP_APP(...) has no .version = "..."' % where)
+        p.add('source', tag, '%s: LAP_APP(...) has no .version = "..." (or a #define of one string)' % where)
     elif not VERSION_RE.match(fields['version']) or '..' in fields['version']:
         p.add('source', tag, '%s: .version "%s" may use only letters, digits, . + _ - (up to 15)'
               % (where, fields['version']))

@@ -338,6 +338,48 @@ def test_bad_version(app):
     one(app, 'source', '.version')
 
 
+def _version_macro(app, defines):
+    c = app.dir / 'hello.c'
+    text = c.read_text(encoding='utf-8').replace('.version = "0.1"', '.version = HELLO_VERSION')
+    c.write_text(defines + text, encoding='utf-8')
+    return c
+
+
+def test_version_from_define(app):
+    c = _version_macro(app, '#define HELLO_VERSION "2.1"\n')
+    assert not app.check()
+    found = validate.manifest_fields({'hello.c': c.read_text(encoding='utf-8')})
+    assert found[0][1]['version'] == '2.1'
+
+
+def test_version_define_in_header(app):
+    (app.dir / 'ver.h').write_text('#pragma once\n#define HELLO_VERSION "2.1" /* bump on release */\n')
+    _version_macro(app, '#include "ver.h"\n')
+    assert not app.check()
+
+
+def test_version_define_missing(app):
+    _version_macro(app, '')
+    one(app, 'source', 'no .version')
+
+
+def test_version_define_ambiguous(app):
+    _version_macro(app, '#ifdef BETA\n#define HELLO_VERSION "2.2b"\n#else\n#define HELLO_VERSION "2.1"\n#endif\n')
+    one(app, 'source', 'no .version')
+
+
+def test_version_define_still_checked(app):
+    _version_macro(app, '#define HELLO_VERSION "../x"\n')
+    one(app, 'source', '.version')
+
+
+def test_id_define_not_resolved(app):
+    c = app.dir / 'hello.c'
+    text = c.read_text(encoding='utf-8').replace('.id = "hello"', '.id = HELLO_ID')
+    c.write_text('#define HELLO_ID "hello"\n' + text, encoding='utf-8')
+    one(app, 'source', 'no .id')
+
+
 # ---- CLI
 
 
