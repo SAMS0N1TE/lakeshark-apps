@@ -1,0 +1,23 @@
+{
+  "schema": 2,
+  "id": "micro_invaders",
+  "category": "games",
+  "description": "A Space Invaders-style game with a vintage microcomputer theme.",
+  "license": "MIT",
+  "source_url": "",
+  "ai": {
+    "use": "generated",
+    "tools": [
+      "Claude"
+    ],
+    "extent": "The AI produced the code under my guidance and with my quality control."
+  },
+  "third_party": [],
+  "references": [],
+  "declarations": {
+    "own_work_or_licensed": true,
+    "no_ai_cleanroom": true,
+    "licenses_respected": true,
+    "ethical_sources": true
+  }
+}
